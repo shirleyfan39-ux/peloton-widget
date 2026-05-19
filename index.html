@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Peloton Death Spiral — UNC Kenan-Flagler</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --navy: #1a2744;
+    --blue: #4a90d9;
+    --light-blue: #e8f2fb;
+    --red: #c0392b;
+    --orange: #e67e22;
+    --green: #27ae60;
+    --gray: #f4f6f9;
+    --border: #dde3ed;
+    --text: #1a2744;
+    --muted: #6b7a99;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--gray); color: var(--text); }
+
+  /* HEADER */
+  header {
+    background: var(--navy);
+    color: white;
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  header .title-block h1 { font-size: 1.35rem; font-weight: 700; }
+  header .title-block p { font-size: 0.8rem; opacity: 0.7; margin-top: 2px; }
+  header .badge {
+    background: var(--blue);
+    color: white;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  /* TABS */
+  .tabs {
+    background: white;
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    padding: 0 32px;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  .tab {
+    padding: 14px 20px;
+    cursor: pointer;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .tab:hover { color: var(--blue); }
+  .tab.active { color: var(--navy); border-bottom-color: var(--blue); }
+
+  /* PANELS */
+  .panel { display: none; padding: 28px 32px; max-width: 1200px; margin: 0 auto; }
+  .panel.active { display: block; }
+
+  /* CARDS */
+  .card {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 1.05rem; font-weight: 700; color: var(--navy); margin-bottom: 6px; }
+  .card .subtitle { font-size: 0.82rem; color: var(--muted); margin-bottom: 18px; }
+
+  /* STAT GRID */
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .stat-card {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 16px;
+    text-align: center;
+  }
+  .stat-card .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .stat-card .value { font-size: 1.6rem; font-weight: 800; color: var(--navy); }
+  .stat-card .delta { font-size: 0.78rem; margin-top: 4px; font-weight: 600; }
+  .delta.down { color: var(--red); }
+  .delta.up { color: var(--green); }
+
+  /* CHART CONTAINER */
+  .chart-wrap { position: relative; height: 280px; }
+
+  /* TWO-COL */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 700px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* SPIRAL STAGES */
+  .stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+  @media (max-width: 600px) { .stages { grid-template-columns: 1fr; } }
+  .stage-box {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    text-align: center;
+  }
+  .stage-box .num { font-size: 1.5rem; font-weight: 800; color: var(--blue); }
+  .stage-box .stage-title { font-size: 0.82rem; font-weight: 700; margin: 4px 0; }
+  .stage-box .stage-desc { font-size: 0.76rem; color: var(--muted); }
+
+  /* SLIDERS */
+  .slider-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .slider-row label { font-size: 0.82rem; font-weight: 600; min-width: 220px; }
+  .slider-row input[type=range] { flex: 1; accent-color: var(--blue); }
+  .slider-row .val { font-size: 0.88rem; font-weight: 700; color: var(--navy); min-width: 80px; text-align: right; }
+
+  /* SPIRAL PROGRESSION TABLE */
+  .spiral-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-top: 16px; }
+  .spiral-table th { background: var(--navy); color: white; padding: 10px 14px; text-align: left; }
+  .spiral-table td { padding: 9px 14px; border-bottom: 1px solid var(--border); }
+  .spiral-table tr:nth-child(even) td { background: var(--gray); }
+  .spiral-table .warn { color: var(--red); font-weight: 700; }
+  .spiral-table .ok { color: var(--green); font-weight: 700; }
+
+  /* FORMULA BOX */
+  .formula-box {
+    background: var(--navy);
+    color: white;
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin-bottom: 18px;
+  }
+  .formula-box .formula { font-size: 1.05rem; font-weight: 700; color: #7ec8f7; margin-bottom: 6px; }
+  .formula-box p { font-size: 0.82rem; opacity: 0.8; }
+
+  /* WARNING BANNER */
+  .warning-banner {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #856404;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .danger-banner {
+    background: #fdecea;
+    border: 1px solid var(--red);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--red);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* SOURCES */
+  .source-list { font-size: 0.78rem; color: var(--muted); margin-top: 10px; }
+  .source-list li { margin-bottom: 4px; }
+
+  /* HIGHLIGHT */
+  .highlight { background: var(--light-blue); border-left: 4px solid var(--blue); padding: 12px 16px; border-radius: 0 8px 8px 0; font-size: 0.84rem; margin-bottom: 14px; }
+
+  /* RESET BTN */
+  .btn {
+    background: var(--navy);
+    color: white;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .btn:hover { background: var(--blue); }
+  .btn-outline {
+    background: white;
+    color: var(--navy);
+    border: 2px solid var(--navy);
+  }
+  .btn-outline:hover { background: var(--navy); color: white; }
+
+  /* COST TABLE */
+  .cost-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  .cost-table th { background: var(--light-blue); color: var(--navy); padding: 9px 14px; text-align: left; font-weight: 700; }
+  .cost-table td { padding: 9px 14px; border-bottom: 1px solid var(--border); }
+  .cost-table .fixed { color: var(--red); font-weight: 600; }
+  .cost-table .variable { color: var(--blue); font-weight: 600; }
+
+  footer { text-align: center; padding: 20px; font-size: 0.75rem; color: var(--muted); border-top: 1px solid var(--border); background: white; margin-top: 30px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>🚴 Peloton Interactive — Death Spiral Analysis</h1>
+    <p>UNC Kenan-Flagler Business School · Strategic Cost Accounting · Demand-Driven Death Spiral</p>
+  </div>
+  <div class="badge">Real 10-K Data</div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('overview')">📊 Overview</div>
+  <div class="tab" onclick="showTab('subscribers')">👥 Subscribers</div>
+  <div class="tab" onclick="showTab('costs')">💰 Cost Structure</div>
+  <div class="tab" onclick="showTab('spiral')">🌀 Spiral Simulator</div>
+  <div class="tab" onclick="showTab('sources')">📚 Sources</div>
+</div>
+
+<!-- ===================== OVERVIEW ===================== -->
+<div id="tab-overview" class="panel active">
+
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="label">Peak Subscribers (Mar 2022)</div>
+      <div class="value">2.96M</div>
+      <div class="delta up">↑ All-time high</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Current Subscribers (Dec 2025)</div>
+      <div class="value">2.66M</div>
+      <div class="delta down">↓ −10.1% from peak</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Peak Revenue (FY2022)</div>
+      <div class="value">$4.02B</div>
+      <div class="delta down">↓ −38% to FY2025</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">FY2025 Revenue</div>
+      <div class="value">$2.49B</div>
+      <div class="delta down">↓ Subscription now 67%</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Employees (2021 → 2025)</div>
+      <div class="value">−69%</div>
+      <div class="delta down">↓ 8,662 → 2,656</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Monthly Churn (Q3 FY2026)</div>
+      <div class="value">1.2%</div>
+      <div class="delta up">↑ Improving from 1.9%</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>What is a Death Spiral?</h2>
+    <div class="subtitle">From your UNC Kenan-Flagler course slides</div>
+    <div class="highlight">
+      Fixed costs remain fixed regardless of volume. As output volume decreases, fixed costs must be spread over fewer units — increasing the amount allocated to each unit. This increase in unit costs can lead to further reductions in volume, and on and on into a death spiral.
+    </div>
+    <div class="stages">
+      <div class="stage-box"><div class="num">1</div><div class="stage-title">Fixed Costs Spread Over Peak Users</div><div class="stage-desc">Peloton builds studios, hires instructors, invests in platform — costs are sunk</div></div>
+      <div class="stage-box"><div class="num">2</div><div class="stage-title">Rate Charged to Recover Costs</div><div class="stage-desc">$44/mo Connected Fitness subscription must cover ~$551M in annual fixed subscription costs</div></div>
+      <div class="stage-box"><div class="num">3</div><div class="stage-title">Post-Pandemic Demand Collapses</div><div class="stage-desc">Hardware sales fall 60%+ from peak; fewer new subscribers enter the ecosystem</div></div>
+      <div class="stage-box"><div class="num">4</div><div class="stage-title">Subscribers Defect → Fewer Users</div><div class="stage-desc">Churn rises; subscribers find Apple Fitness+, gym reopenings, cheaper alternatives</div></div>
+      <div class="stage-box"><div class="num">5</div><div class="stage-title">Fixed Costs Spread Over Fewer Users</div><div class="stage-desc">Cost per subscriber rises; Peloton raises prices, cuts content, lays off 69% of staff</div></div>
+      <div class="stage-box"><div class="num">6</div><div class="stage-title">Remaining Users Defect → Spiral</div><div class="stage-desc">Higher prices + fewer features → more churn → even higher unit costs → ☠️</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Revenue Breakdown: Hardware Collapse, Subscription Holds</h2>
+    <div class="subtitle">Annual revenue by segment (FY2020–FY2025) — Source: Peloton 10-K filings</div>
+    <div class="chart-wrap"><canvas id="revenueChart"></canvas></div>
+    <ul class="source-list" style="margin-top:12px;">
+      <li>Source: Peloton Interactive 10-K Annual Reports (FY2020–FY2024); FY2025 from shareholder letters</li>
+      <li>Hardware revenue fell from ~$3.15B (FY2021) to ~$0.82B (FY2025) — a 74% decline</li>
+      <li>Subscription revenue grew from ~$363M (FY2020) to ~$1.67B (FY2025) — but cannot offset fixed cost base</li>
+    </ul>
+  </div>
+
+</div>
+
+<!-- ===================== SUBSCRIBERS ===================== -->
+<div id="tab-subscribers" class="panel">
+
+  <div class="card">
+    <h2>Connected Fitness Subscriptions — Quarterly History</h2>
+    <div class="subtitle">Paid Connected Fitness Subscriptions (millions) — Source: Peloton shareholder letters & 10-K filings (Backlinko, 2026)</div>
+    <div class="chart-wrap" style="height:320px;"><canvas id="subChart"></canvas></div>
+    <ul class="source-list" style="margin-top:12px;">
+      <li>Peak: 3.11M (March 2023) — now 2.66M (December 2025), a decline of 14.5%</li>
+      <li>Source: Backlinko "Peloton Subscriber and Revenue Statistics" (updated March 2026), citing Peloton shareholder letters</li>
+    </ul>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <h2>Churn Rate Trend</h2>
+      <div class="subtitle">Avg Net Monthly Paid Connected Fitness Churn — Source: Peloton 10-K & quarterly reports</div>
+      <div class="chart-wrap"><canvas id="churnChart"></canvas></div>
+      <ul class="source-list" style="margin-top:10px;">
+        <li>Q4 FY2024: 1.9% churn (up 10bps YoY) — Source: Peloton FY2024 10-K</li>
+        <li>Q3 FY2026: 1.2% churn (improved) — Source: Peloton Q3 FY2026 earnings release (May 2026)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Subscriber Math: The Spiral in Numbers</h2>
+      <div class="subtitle">How falling subscribers raise per-unit cost</div>
+      <div class="formula-box">
+        <div class="formula">Cost/Subscriber = Fixed Subscription Costs ÷ Subscribers</div>
+        <p>Just like the telecom example: as users leave, fixed costs spread over fewer — raising the rate for everyone remaining.</p>
+      </div>
+      <table class="cost-table">
+        <tr><th>Period</th><th>Subscribers</th><th>Sub. Cost of Rev.</th><th>Cost/Sub/Year</th></tr>
+        <tr><td>FY2022</td><td>2.97M</td><td>$450M</td><td class="variable">$151</td></tr>
+        <tr><td>FY2023</td><td>3.05M</td><td>$548M</td><td class="variable">$180</td></tr>
+        <tr><td>FY2024</td><td>2.98M</td><td>$551M</td><td class="warn">$185</td></tr>
+        <tr><td>FY2025 (est.)</td><td>2.77M</td><td>~$540M</td><td class="warn">~$195</td></tr>
+      </table>
+      <ul class="source-list" style="margin-top:10px;">
+        <li>Source: Peloton 10-K FY2024 — "Connected Fitness Products 943.0 | Subscription 551.0 | Total cost of revenue"</li>
+        <li>Subscription cost of revenue includes instructor salaries, content production, music licensing, platform hosting</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Members vs. Paying Connected Fitness Subscribers</h2>
+    <div class="subtitle">Total members (including free/app) vs. paid hardware subscribers — Source: Backlinko / Peloton (2026)</div>
+    <div class="chart-wrap" style="height:300px;"><canvas id="memberChart"></canvas></div>
+    <ul class="source-list" style="margin-top:10px;">
+      <li>Members peaked at 7.0M (March 2022); now 5.8M (December 2025)</li>
+      <li>Connected fitness subscribers peaked at 3.11M (March 2023); now 2.66M (December 2025)</li>
+      <li>Gap = app-only subscribers + free accounts — also declining</li>
+    </ul>
+  </div>
+
+</div>
+
+<!-- ===================== COSTS ===================== -->
+<div id="tab-costs" class="panel">
+
+  <div class="card">
+    <h2>Fixed vs. Variable Cost Structure</h2>
+    <div class="subtitle">Why Peloton is vulnerable to a death spiral — Source: Peloton FY2024 10-K</div>
+    <div class="highlight">
+      <strong>Key 10-K Quote:</strong> "While there are variable costs, we expect the fixed nature of [subscription cost of revenue] to provide operating leverage as subscription revenue grows." — Peloton FY2024 10-K (MD&A). This fixed cost base is exactly what creates death spiral risk when subscribers fall.
+    </div>
+    <table class="cost-table">
+      <tr><th>Cost Category</th><th>FY2022</th><th>FY2023</th><th>FY2024</th><th>Nature</th></tr>
+      <tr><td>Connected Fitness Products CoR</td><td>$2,434M</td><td>$1,329M</td><td>$943M</td><td class="variable">Mostly Variable</td></tr>
+      <tr><td>Subscription Cost of Revenue</td><td>$450M</td><td>$548M</td><td>$551M</td><td class="fixed">Mostly Fixed</td></tr>
+      <tr><td>Research & Development</td><td>$392M</td><td>$286M</td><td>$254M</td><td class="fixed">Fixed</td></tr>
+      <tr><td>Sales & Marketing</td><td>$591M</td><td>$464M</td><td>$368M</td><td class="variable">Semi-Fixed</td></tr>
+      <tr><td>General & Administrative</td><td>$568M</td><td>$503M</td><td>$349M</td><td class="fixed">Fixed</td></tr>
+      <tr><td>Restructuring Charges</td><td>$181M</td><td>$163M</td><td>$57M</td><td class="fixed">Fixed (one-time)</td></tr>
+    </table>
+    <ul class="source-list" style="margin-top:12px;">
+      <li>Source: Peloton Interactive 10-K Annual Report, fiscal year ended June 30, 2024 (filed August 22, 2024)</li>
+      <li>SEC EDGAR: https://www.sec.gov/Archives/edgar/data/1639825/000163982524000128/pton-20240630.htm</li>
+    </ul>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <h2>Annual Operating Expenses</h2>
+      <div class="subtitle">Total OpEx trend — fixed costs barely move even as revenue collapses</div>
+      <div class="chart-wrap"><canvas id="opexChart"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>Subscription Segment Economics</h2>
+      <div class="subtitle">Subscription gross margin vs. cost per subscriber</div>
+      <div class="chart-wrap"><canvas id="subMarginChart"></canvas></div>
+      <ul class="source-list" style="margin-top:10px;">
+        <li>Subscription gross margin: 68.2% in Q4 FY2024 (up 100bps YoY) — Source: Peloton FY2024 Shareholder Letter</li>
+        <li>Strong gross margin masks the fixed cost burden below the line</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Excess Capacity: The Restructuring Signal</h2>
+    <div class="subtitle">Peloton's restructuring charges are the real-world equivalent of "excess capacity cost" in the practical overhead rate model</div>
+    <div class="two-col">
+      <div>
+        <div class="highlight">
+          <strong>From the 10-K:</strong> "The 2024 Restructuring Plan will deliver over $200 million in run-rate cost savings." Peloton has taken restructuring charges every year since FY2022 — this is the company trying to right-size its fixed cost base to match a smaller subscriber volume.
+        </div>
+        <div class="formula-box" style="margin-top:0;">
+          <div class="formula">Practical Rate Logic:</div>
+          <p>At peak (3.11M subs): Fixed Sub Costs / 3.11M = $176/sub/yr<br>
+          At current (2.66M subs): Fixed Sub Costs / 2.66M = ~$203/sub/yr<br>
+          <strong>Excess capacity cost = ~$27/sub × 450K lost subs = ~$12M/yr "wasted"</strong></p>
+        </div>
+      </div>
+      <div>
+        <div class="chart-wrap"><canvas id="restructChart"></canvas></div>
+        <ul class="source-list" style="margin-top:8px;">
+          <li>Source: Peloton 10-K filings FY2022–FY2024</li>
+          <li>FY2022: $181M restructuring | FY2023: $163M | FY2024: $57M</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ===================== SPIRAL SIMULATOR ===================== -->
+<div id="tab-spiral" class="panel">
+
+  <div class="card">
+    <h2>🌀 Peloton Death Spiral Simulator</h2>
+    <div class="subtitle">Adjust parameters to model how the spiral unfolds. Based on real Peloton data from the FY2024 10-K.</div>
+
+    <div class="formula-box">
+      <div class="formula">Rate/Subscriber = (Annual Fixed Subscription Costs ÷ Subscribers) + Variable Cost/Sub</div>
+      <p>Each period: rate rises → more subscribers defect → fixed costs spread over fewer → rate rises again → ☠️</p>
+    </div>
+
+    <div class="slider-row">
+      <label>Annual Fixed Subscription Costs ($M)</label>
+      <input type="range" id="sl-fixed" min="200" max="800" step="10" value="551" oninput="updateSpiral()">
+      <span class="val" id="v-fixed">$551M</span>
+    </div>
+    <div class="slider-row">
+      <label>Variable Cost per Subscriber per Year ($)</label>
+      <input type="range" id="sl-var" min="0" max="100" step="5" value="30" oninput="updateSpiral()">
+      <span class="val" id="v-var">$30</span>
+    </div>
+    <div class="slider-row">
+      <label>Starting Subscribers (millions)</label>
+      <input type="range" id="sl-subs" min="0.5" max="5" step="0.05" value="3.11" oninput="updateSpiral()">
+      <span class="val" id="v-subs">3.11M</span>
+    </div>
+    <div class="slider-row">
+      <label>Defection Rate per Period (%)</label>
+      <input type="range" id="sl-defect" min="1" max="30" step="1" value="14" oninput="updateSpiral()">
+      <span class="val" id="v-defect">14%</span>
+    </div>
+    <div class="slider-row">
+      <label>Monthly Subscription Price ($)</label>
+      <input type="range" id="sl-price" min="20" max="80" step="1" value="44" oninput="updateSpiral()">
+      <span class="val" id="v-price">$44/mo</span>
+    </div>
+
+    <div style="display:flex; gap:12px; margin-bottom:18px;">
+      <button class="btn" onclick="resetSpiral()">↺ Reset to Peloton FY2024 Values</button>
+      <button class="btn btn-outline" onclick="setScenario('optimistic')">📈 Optimistic Scenario</button>
+      <button class="btn btn-outline" onclick="setScenario('pessimistic')">📉 Pessimistic Scenario</button>
+    </div>
+
+    <div id="spiral-warning"></div>
+
+    <div class="two-col">
+      <div>
+        <div class="chart-wrap" style="height:260px;"><canvas id="spiralSubChart"></canvas></div>
+      </div>
+      <div>
+        <div class="chart-wrap" style="height:260px;"><canvas id="spiralCostChart"></canvas></div>
+      </div>
+    </div>
+
+    <table class="spiral-table" id="spiral-table">
+      <thead>
+        <tr>
+          <th>Period</th>
+          <th>Subscribers</th>
+          <th>Fixed Cost/Sub/Yr</th>
+          <th>Total Cost/Sub/Yr</th>
+          <th>Monthly Price</th>
+          <th>Annual Revenue/Sub</th>
+          <th>Margin/Sub</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="spiral-tbody"></tbody>
+    </table>
+
+    <ul class="source-list" style="margin-top:14px;">
+      <li>Default values: Fixed costs = $551M (Peloton FY2024 Subscription Cost of Revenue, 10-K p.XX); Starting subs = 3.11M (March 2023 peak per Backlinko/Peloton); Defection rate = ~14% cumulative decline from peak to Dec 2025</li>
+      <li>Monthly price = $44 (Peloton Connected Fitness Subscription, standard rate)</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Real Peloton Spiral Progression (Actual Data)</h2>
+    <div class="subtitle">Showing the actual death spiral as it unfolded — Source: Peloton 10-K filings & shareholder letters</div>
+    <table class="spiral-table">
+      <thead>
+        <tr><th>Period</th><th>Paid Subs</th><th>Sub CoR ($M)</th><th>Cost/Sub/Year</th><th>Monthly Price</th><th>Churn</th><th>Signal</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>FY2020</td><td>1.09M</td><td>$279M</td><td class="ok">$256</td><td>$39</td><td>~0.7%</td><td class="ok">GROWTH</td></tr>
+        <tr><td>FY2021</td><td>2.33M</td><td>$450M</td><td class="ok">$193</td><td>$39</td><td>~0.5%</td><td class="ok">PEAK</td></tr>
+        <tr><td>FY2022</td><td>2.97M</td><td>$450M</td><td class="ok">$152</td><td>$44</td><td>~1.2%</td><td class="warn">⚠ PLATEAU</td></tr>
+        <tr><td>FY2023</td><td>3.05M</td><td>$548M</td><td class="warn">$180</td><td>$44</td><td>~1.6%</td><td class="warn">⚠ RISING COST</td></tr>
+        <tr><td>FY2024</td><td>2.98M</td><td>$551M</td><td class="warn">$185</td><td>$44</td><td>1.9%</td><td class="warn">⚠ SPIRAL RISK</td></tr>
+        <tr><td>Dec 2025</td><td>2.66M</td><td>~$540M (est.)</td><td class="warn">~$203</td><td>$44</td><td>1.2%</td><td class="ok">↑ STABILIZING</td></tr>
+      </tbody>
+    </table>
+    <div class="highlight" style="margin-top:14px;">
+      <strong>Key Insight:</strong> Cost per subscriber rose 22% from FY2022 to FY2024 even as subscriber count stayed roughly flat — because fixed subscription costs grew faster than the subscriber base. This is the death spiral mechanism: fixed costs don't scale down with volume.
+    </div>
+  </div>
+
+</div>
+
+<!-- ===================== SOURCES ===================== -->
+<div id="tab-sources" class="panel">
+  <div class="card">
+    <h2>📚 Data Sources & Citations</h2>
+    <div class="subtitle">All data used in this dashboard — direct cite for verification</div>
+
+    <div style="margin-bottom:20px;">
+      <h3 style="font-size:0.95rem; margin-bottom:10px; color:var(--navy);">Primary Sources (10-K Filings)</h3>
+      <table class="cost-table">
+        <tr><th>Source</th><th>Data Used</th><th>URL / Citation</th></tr>
+        <tr>
+          <td>Peloton Interactive 10-K FY2024</td>
+          <td>Subscription CoR ($551M), Connected Fitness CoR ($943M), R&D ($254M), S&M ($368M), G&A ($349M), Restructuring ($57M), Churn (1.9%), Subscriber count (2.98M)</td>
+          <td style="font-size:0.75rem;">SEC EDGAR: https://www.sec.gov/Archives/edgar/data/1639825/000163982524000128/pton-20240630.htm — Filed August 22, 2024</td>
+        </tr>
+        <tr>
+          <td>Peloton Interactive 10-K FY2023</td>
+          <td>Subscription CoR ($548M), Connected Fitness CoR ($1,329M), prior year comparisons</td>
+          <td style="font-size:0.75rem;">Peloton FY2023 Annual Report, filed September 2023</td>
+        </tr>
+        <tr>
+          <td>Peloton Interactive 10-K FY2022</td>
+          <td>Subscription CoR ($450M), Connected Fitness CoR ($2,434M), peak revenue data</td>
+          <td style="font-size:0.75rem;">Peloton FY2022 Annual Report, filed September 2022</td>
+        </tr>
+        <tr>
+          <td>Peloton Q4 FY2024 Shareholder Letter</td>
+          <td>Subscription gross margin (68.2%), restructuring plan ($200M+ savings), rental program data, churn improvement</td>
+          <td style="font-size:0.75rem;">Filed August 22, 2024 as 8-K 2.02 earnings release</td>
+        </tr>
+        <tr>
+          <td>Peloton Q3 FY2026 Earnings Release</td>
+          <td>Current churn (1.2%), subscribers (2.662M), net income ($26.4M), revenue ($630.9M)</td>
+          <td style="font-size:0.75rem;">StockTitan / SEC Filing, May 7, 2026</td>
+        </tr>
+      </table>
+    </div>
+
+    <div style="margin-bottom:20px;">
+      <h3 style="font-size:0.95rem; margin-bottom:10px; color:var(--navy);">Secondary Sources (Aggregated Data)</h3>
+      <table class="cost-table">
+        <tr><th>Source</th><th>Data Used</th><th>URL</th></tr>
+        <tr>
+          <td>Backlinko — "Peloton Subscriber and Revenue Statistics"</td>
+          <td>Full quarterly subscriber history (2017–2025), member counts, digital subscriber counts, quarterly revenue history, employee count</td>
+          <td style="font-size:0.75rem;">https://backlinko.com/peloton-stats — Updated March 5, 2026. Cites Peloton shareholder letters directly.</td>
+        </tr>
+        <tr>
+          <td>Statista — "Peloton statistics & facts"</td>
+          <td>Annual subscription revenue ($1.67B FY2025), product revenue ($817M FY2025), total revenue ($2.49B FY2025)</td>
+          <td style="font-size:0.75rem;">https://www.statista.com/topics/7554/peloton/ — Updated December 2025</td>
+        </tr>
+        <tr>
+          <td>StockTitan — PTON SEC Filings</td>
+          <td>Q3 FY2026 results summary, current subscriber count, churn improvement</td>
+          <td style="font-size:0.75rem;">https://www.stocktitan.net/overview/PTON/ — May 7, 2026 filing summary</td>
+        </tr>
+      </table>
+    </div>
+
+    <div>
+      <h3 style="font-size:0.95rem; margin-bottom:10px; color:var(--navy);">Course Framework</h3>
+      <table class="cost-table">
+        <tr><th>Concept</th><th>Source</th></tr>
+        <tr><td>Death Spiral definition & mechanics</td><td>UNC Kenan-Flagler Business School — "Introduction to the Death Spiral" course slides</td></tr>
+        <tr><td>Demand-driven death spiral model</td><td>Internal Telecom example, UNC Kenan-Flagler Strategic Cost Accounting</td></tr>
+        <tr><td>Practical capacity rate as death spiral solution</td><td>UNC Kenan-Flagler course slides — "Practical capacity rates can be a short-term solution to avoid the death spiral"</td></tr>
+        <tr><td>Interactive dashboard inspiration</td><td>https://gijordan.github.io/death-spiral/ — UNC Kenan-Flagler Interactive Widget</td></tr>
+      </table>
+    </div>
+
+    <div class="highlight" style="margin-top:18px;">
+      <strong>How to verify:</strong> All 10-K data can be verified directly at SEC EDGAR (https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=PTON&type=10-K). Search for "PTON" and download the annual reports. Key tables: Consolidated Statements of Operations (revenue/costs), Key Performance Metrics section (subscriber counts, churn).
+    </div>
+  </div>
+</div>
+
+<footer>
+  Peloton Death Spiral Dashboard · UNC Kenan-Flagler Business School · Strategic Cost Accounting · Data from Peloton 10-K filings (SEC EDGAR) and shareholder letters · Built for educational purposes
+</footer>
+
+<script>
+// ===================== TAB LOGIC =====================
+function showTab(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ===================== CHART DEFAULTS =====================
+const FONT = "'Segoe UI', system-ui, sans-serif";
+Chart.defaults.font.family = FONT;
+Chart.defaults.color = '#6b7a99';
+
+const NAVY = '#1a2744';
+const BLUE = '#4a90d9';
+const RED = '#c0392b';
+const GREEN = '#27ae60';
+const ORANGE = '#e67e22';
+const LIGHT_BLUE = 'rgba(74,144,217,0.15)';
+
+// ===================== REVENUE CHART =====================
+new Chart(document.getElementById('revenueChart'), {
+  type: 'bar',
+  data: {
+    labels: ['FY2020','FY2021','FY2022','FY2023','FY2024','FY2025'],
+    datasets: [
+      {
+        label: 'Connected Fitness Products (Hardware)',
+        data: [896, 3151, 2326, 1500, 1036, 817],
+        backgroundColor: RED,
+        borderRadius: 4,
+      },
+      {
+        label: 'Subscription Revenue',
+        data: [363, 736, 1135, 1499, 1714, 1670],
+        backgroundColor: BLUE,
+        borderRadius: 4,
+      }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'top' },
+      tooltip: { callbacks: { label: ctx => ` $${ctx.raw}M` } }
+    },
+    scales: {
+      x: { stacked: true },
+      y: { stacked: true, ticks: { callback: v => '$' + v + 'M' } }
+    }
+  }
+});
+
+// ===================== SUBSCRIBER CHART =====================
+const subDates = [
+  'Jun-20','Sep-20','Dec-20','Mar-21','Jun-21','Sep-21','Dec-21',
+  'Mar-22','Jun-22','Sep-22','Dec-22','Mar-23','Jun-23',
+  'Sep-23','Dec-23','Mar-24','Jun-24','Sep-24','Dec-24',
+  'Mar-25','Jun-25','Sep-25','Dec-25'
+];
+const subData = [
+  1.09,1.33,1.67,2.08,2.33,2.49,2.78,
+  2.96,2.96,2.97,3.03,3.11,3.08,
+  2.96,3.00,3.06,2.98,2.90,2.88,
+  2.88,2.80,2.73,2.66
+];
+
+new Chart(document.getElementById('subChart'), {
+  type: 'line',
+  data: {
+    labels: subDates,
+    datasets: [{
+      label: 'Paid Connected Fitness Subscriptions (M)',
+      data: subData,
+      borderColor: BLUE,
+      backgroundColor: LIGHT_BLUE,
+      fill: true,
+      tension: 0.3,
+      pointRadius: 3,
+      pointHoverRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      annotation: {},
+      tooltip: { callbacks: { label: ctx => ` ${ctx.raw}M subscribers` } }
+    },
+    scales: {
+      y: { min: 0.5, max: 3.5, ticks: { callback: v => v + 'M' } }
+    }
+  }
+});
+
+// ===================== CHURN CHART =====================
+new Chart(document.getElementById('churnChart'), {
+  type: 'line',
+  data: {
+    labels: ['FY2020','FY2021','FY2022','FY2023','FY2024 Q4','FY2026 Q3'],
+    datasets: [{
+      label: 'Avg Net Monthly Churn (%)',
+      data: [0.7, 0.5, 1.2, 1.6, 1.9, 1.2],
+      borderColor: ORANGE,
+      backgroundColor: 'rgba(230,126,34,0.1)',
+      fill: true,
+      tension: 0.3,
+      pointRadius: 5,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.raw}% monthly churn` } } },
+    scales: { y: { min: 0, max: 2.5, ticks: { callback: v => v + '%' } } }
+  }
+});
+
+// ===================== MEMBER CHART =====================
+const memDates = ['Mar-22','Jun-22','Sep-22','Dec-22','Mar-23','Jun-23','Sep-23','Dec-23','Mar-24','Jun-24','Sep-24','Dec-24','Mar-25','Jun-25','Sep-25','Dec-25'];
+const memData =  [7.0,6.9,6.7,6.7,6.7,6.5,6.4,6.4,6.6,6.4,6.2,6.2,6.1,6.0,5.9,5.8];
+const subData2 = [2.96,2.96,2.97,3.03,3.11,3.08,2.96,3.00,3.06,2.98,2.90,2.88,2.88,2.80,2.73,2.66];
+
+new Chart(document.getElementById('memberChart'), {
+  type: 'line',
+  data: {
+    labels: memDates,
+    datasets: [
+      {
+        label: 'Total Members (M)',
+        data: memData,
+        borderColor: NAVY,
+        backgroundColor: 'rgba(26,39,68,0.08)',
+        fill: true, tension: 0.3, pointRadius: 3,
+      },
+      {
+        label: 'Paid Connected Fitness Subs (M)',
+        data: subData2,
+        borderColor: BLUE,
+        backgroundColor: LIGHT_BLUE,
+        fill: true, tension: 0.3, pointRadius: 3,
+      }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { tooltip: { callbacks: { label: ctx => ` ${ctx.raw}M` } } },
+    scales: { y: { min: 0, max: 8, ticks: { callback: v => v + 'M' } } }
+  }
+});
+
+// ===================== OPEX CHART =====================
+new Chart(document.getElementById('opexChart'), {
+  type: 'bar',
+  data: {
+    labels: ['FY2022','FY2023','FY2024'],
+    datasets: [
+      { label: 'Sub CoR', data: [450,548,551], backgroundColor: RED, borderRadius: 3 },
+      { label: 'R&D', data: [392,286,254], backgroundColor: '#8e44ad', borderRadius: 3 },
+      { label: 'S&M', data: [591,464,368], backgroundColor: ORANGE, borderRadius: 3 },
+      { label: 'G&A', data: [568,503,349], backgroundColor: '#16a085', borderRadius: 3 },
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: ctx => ` $${ctx.raw}M` } } },
+    scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: v => '$' + v + 'M' } } }
+  }
+});
+
+// ===================== SUB MARGIN CHART =====================
+new Chart(document.getElementById('subMarginChart'), {
+  type: 'line',
+  data: {
+    labels: ['FY2022','FY2023','FY2024'],
+    datasets: [
+      {
+        label: 'Subscription Gross Margin (%)',
+        data: [60.4, 63.4, 67.5],
+        borderColor: GREEN,
+        backgroundColor: 'rgba(39,174,96,0.1)',
+        fill: true, tension: 0.3, pointRadius: 6,
+        yAxisID: 'y',
+      },
+      {
+        label: 'Cost per Subscriber per Year ($)',
+        data: [152, 180, 185],
+        borderColor: RED,
+        backgroundColor: 'rgba(192,57,43,0.1)',
+        fill: true, tension: 0.3, pointRadius: 6,
+        yAxisID: 'y2',
+      }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } },
+    scales: {
+      y: { position: 'left', min: 50, max: 80, ticks: { callback: v => v + '%' } },
+      y2: { position: 'right', min: 100, max: 220, ticks: { callback: v => '$' + v }, grid: { drawOnChartArea: false } }
+    }
+  }
+});
+
+// ===================== RESTRUCTURING CHART =====================
+new Chart(document.getElementById('restructChart'), {
+  type: 'bar',
+  data: {
+    labels: ['FY2022','FY2023','FY2024'],
+    datasets: [{
+      label: 'Restructuring Charges ($M)',
+      data: [181, 163, 57],
+      backgroundColor: [RED, ORANGE, GREEN],
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` $${ctx.raw}M restructuring` } } },
+    scales: { y: { ticks: { callback: v => '$' + v + 'M' } } }
+  }
+});
+
+// ===================== SPIRAL SIMULATOR =====================
+let spiralSubChart, spiralCostChart;
+
+function getParams() {
+  return {
+    fixed: parseFloat(document.getElementById('sl-fixed').value) * 1e6,
+    varCost: parseFloat(document.getElementById('sl-var').value),
+    subs: parseFloat(document.getElementById('sl-subs').value) * 1e6,
+    defect: parseFloat(document.getElementById('sl-defect').value) / 100,
+    price: parseFloat(document.getElementById('sl-price').value),
+  };
+}
+
+function updateLabels() {
+  const p = getParams();
+  document.getElementById('v-fixed').textContent = '$' + (p.fixed/1e6).toFixed(0) + 'M';
+  document.getElementById('v-var').textContent = '$' + p.varCost;
+  document.getElementById('v-subs').textContent = (p.subs/1e6).toFixed(2) + 'M';
+  document.getElementById('v-defect').textContent = (p.defect*100).toFixed(0) + '%';
+  document.getElementById('v-price').textContent = '$' + p.price + '/mo';
+}
+
+function computeSpiral(params, periods = 8) {
+  const rows = [];
+  let subs = params.subs;
+  for (let i = 0; i < periods; i++) {
+    const fixedPerSub = params.fixed / subs;
+    const totalCostPerSub = fixedPerSub + params.varCost;
+    const annualRevPerSub = params.price * 12;
+    const marginPerSub = annualRevPerSub - totalCostPerSub;
+    rows.push({
+      period: i === 0 ? 'Baseline' : 'Period ' + i,
+      subs: subs,
+      fixedPerSub: fixedPerSub,
+      totalCostPerSub: totalCostPerSub,
+      price: params.price,
+      annualRevPerSub: annualRevPerSub,
+      marginPerSub: marginPerSub,
+    });
+    subs = subs * (1 - params.defect);
+    if (subs < 10000) break;
+  }
+  return rows;
+}
+
+function updateSpiral() {
+  updateLabels();
+  const p = getParams();
+  const rows = computeSpiral(p);
+
+  // Warning banner
+  const warningDiv = document.getElementById('spiral-warning');
+  const firstRow = rows[0];
+  const lastRow = rows[rows.length - 1];
+  const costIncrease = ((lastRow.totalCostPerSub - firstRow.totalCostPerSub) / firstRow.totalCostPerSub * 100).toFixed(0);
+  const subDecline = ((1 - lastRow.subs / firstRow.subs) * 100).toFixed(0);
+
+  if (lastRow.marginPerSub < 0) {
+    warningDiv.innerHTML = `<div class="danger-banner">☠️ DEATH SPIRAL — Cost per subscriber rises ${costIncrease}% as ${subDecline}% of subscribers defect. Margin turns negative in Period ${rows.findIndex(r => r.marginPerSub < 0)}. Service collapse imminent.</div>`;
+  } else if (costIncrease > 30) {
+    warningDiv.innerHTML = `<div class="warning-banner">⚠️ SPIRAL WARNING — Cost per subscriber rises ${costIncrease}% as ${subDecline}% of subscribers defect. Consider practical capacity rate or renegotiating fixed cost commitments.</div>`;
+  } else {
+    warningDiv.innerHTML = `<div class="highlight">✅ Manageable — Cost per subscriber rises ${costIncrease}% over the simulation period. Monitor churn closely.</div>`;
+  }
+
+  // Table
+  const tbody = document.getElementById('spiral-tbody');
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td>${r.period}</td>
+      <td>${(r.subs/1e6).toFixed(2)}M</td>
+      <td>$${r.fixedPerSub.toFixed(0)}/yr</td>
+      <td>$${r.totalCostPerSub.toFixed(0)}/yr</td>
+      <td>$${r.price}/mo</td>
+      <td>$${r.annualRevPerSub.toFixed(0)}/yr</td>
+      <td class="${r.marginPerSub >= 0 ? 'ok' : 'warn'}">$${r.marginPerSub.toFixed(0)}/yr</td>
+      <td class="${r.marginPerSub >= 0 ? 'ok' : 'warn'}">${r.marginPerSub >= 0 ? '✅ Viable' : '☠️ Loss'}</td>
+    </tr>
+  `).join('');
+
+  // Charts
+  const labels = rows.map(r => r.period);
+  const subsM = rows.map(r => +(r.subs/1e6).toFixed(2));
+  const costs = rows.map(r => +r.totalCostPerSub.toFixed(0));
+  const margins = rows.map(r => +r.marginPerSub.toFixed(0));
+
+  if (spiralSubChart) spiralSubChart.destroy();
+  spiralSubChart = new Chart(document.getElementById('spiralSubChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Subscribers (M)',
+        data: subsM,
+        backgroundColor: subsM.map((v,i) => i === 0 ? BLUE : RED),
+        borderRadius: 5,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, title: { display: true, text: 'Subscriber Count Over Time', font: { weight: 'bold' } } },
+      scales: { y: { ticks: { callback: v => v + 'M' } } }
+    }
+  });
+
+  if (spiralCostChart) spiralCostChart.destroy();
+  spiralCostChart = new Chart(document.getElementById('spiralCostChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Total Cost/Sub/Year ($)',
+          data: costs,
+          borderColor: RED,
+          backgroundColor: 'rgba(192,57,43,0.1)',
+          fill: true, tension: 0.3, pointRadius: 5,
+          yAxisID: 'y',
+        },
+        {
+          label: 'Margin/Sub/Year ($)',
+          data: margins,
+          borderColor: margins.some(m => m < 0) ? RED : GREEN,
+          backgroundColor: 'rgba(39,174,96,0.08)',
+          fill: false, tension: 0.3, pointRadius: 5,
+          yAxisID: 'y',
+          borderDash: [5,3],
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12 } },
+        title: { display: true, text: 'Cost per Subscriber vs. Margin', font: { weight: 'bold' } }
+      },
+      scales: {
+        y: { ticks: { callback: v => '$' + v } }
+      }
+    }
+  });
+}
+
+function resetSpiral() {
+  document.getElementById('sl-fixed').value = 551;
+  document.getElementById('sl-var').value = 30;
+  document.getElementById('sl-subs').value = 3.11;
+  document.getElementById('sl-defect').value = 14;
+  document.getElementById('sl-price').value = 44;
+  updateSpiral();
+}
+
+function setScenario(type) {
+  if (type === 'optimistic') {
+    document.getElementById('sl-fixed').value = 400;
+    document.getElementById('sl-var').value = 20;
+    document.getElementById('sl-subs').value = 3.5;
+    document.getElementById('sl-defect').value = 5;
+    document.getElementById('sl-price').value = 50;
+  } else {
+    document.getElementById('sl-fixed').value = 600;
+    document.getElementById('sl-var').value = 40;
+    document.getElementById('sl-subs').value = 2.66;
+    document.getElementById('sl-defect').value = 20;
+    document.getElementById('sl-price').value = 44;
+  }
+  updateSpiral();
+}
+
+// Initialize
+updateSpiral();
+</script>
+</body>
+</html>
